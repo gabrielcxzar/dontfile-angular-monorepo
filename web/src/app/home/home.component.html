@@ -1,75 +1,169 @@
-<div id="homeContainer">
-  <header class="home-header">
-    <div class="logo">
-      <img src="/favicon.svg" alt="DontFile Logo">
-      <h1>DontFile</h1>
-    </div>
-  </header>
+<div id="homeContainer" class="page-shell">
+  <app-site-header></app-site-header>
 
   <main class="home-main">
-    <section class="hero">
-      <h2>Transferência de Arquivos Simples e Anônima.</h2>
-      <p>Crie uma sala, envie seus arquivos e compartilhe o link. Só isso.</p>
-      <div class="room-creator">
-        <span>dontfile.com.br/</span>
-        <input type="text" #roomInput placeholder="nome-da-sala" autofocus (keydown.enter)="goToRoom(roomInput.value)">
-        <button id="createRoomBtn" (click)="goToRoom(roomInput.value)">Criar ou Acessar</button>
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="hero-eyebrow">Transferência temporária de arquivos no Brasil</p>
+      <h1 id="hero-title">Transferir Arquivos Online Grátis e Sem Cadastro</h1>
+      <p class="hero-subtitle">
+        Envie e compartilhe arquivos por link direto pelo navegador, sem criar conta, sem login,
+        sem informar e-mail e sem instalar aplicativos. Até {{ maxFileSizeMb }} MB por arquivo, com
+        opção gratuita de senha na sala.
+      </p>
+
+      <app-room-creator
+        placeholder="nome-da-sala"
+        buttonText="Criar ou Acessar"
+        ariaLabel="Nome da sala no DontFile">
+      </app-room-creator>
+
+      <ul class="hero-highlights" aria-label="Principais características do DontFile">
+        <li>Grátis e sem anúncios</li>
+        <li>Sem cadastro e sem e-mail</li>
+        <li>Até {{ maxFileSizeMb }} MB por arquivo</li>
+        <li>Sala com senha opcional</li>
+      </ul>
+    </section>
+
+    <section id="como-funciona" class="content-section" aria-labelledby="how-title">
+      <h2 id="how-title">Como funciona o DontFile</h2>
+      <ol class="steps-grid">
+        <li class="info-card">
+          <span class="step-badge">1</span>
+          <h3>Escolha o nome da sala</h3>
+          <p>
+            Digite qualquer endereço acima (como <code>projeto/entrega</code>) ou acesse diretamente
+            pela barra do navegador. Não precisa criar conta.
+          </p>
+        </li>
+        <li class="info-card">
+          <span class="step-badge">2</span>
+          <h3>Envie seus arquivos</h3>
+          <p>
+            Arraste ou selecione arquivos de até {{ maxFileSizeMb }} MB cada. Se a sala estiver vazia,
+            você pode protegê-la com senha única clicando em <strong>Tornar privada</strong>.
+          </p>
+        </li>
+        <li class="info-card">
+          <span class="step-badge">3</span>
+          <h3>Compartilhe o link</h3>
+          <p>
+            Envie o link da sala para outra pessoa ou abra no seu celular para baixar imediatamente,
+            sem instalar nada.
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="content-section" aria-labelledby="benefits-title">
+      <h2 id="benefits-title">Principais benefícios</h2>
+      <div class="cards-grid">
+        <article class="info-card">
+          <h3>Zero atrito</h3>
+          <p>Sem cadastro, sem senha de conta, sem verificação de e-mail e sem pop-ups invasivos.</p>
+        </article>
+        <article class="info-card">
+          <h3>Direto pelo navegador</h3>
+          <p>Funciona em Windows, Mac, Linux, Android e iPhone sem instalar aplicativos.</p>
+        </article>
+        <article class="info-card">
+          <h3>Salas com senha opcional</h3>
+          <p>Proteja salas vazias com senha única para controlar quem lista, envia ou baixa arquivos.</p>
+        </article>
+        <article class="info-card">
+          <h3>Salas organizadas por URL</h3>
+          <p>Use subpastas na URL (ex: <code>/equipe/revisao</code>) para separar projetos e entregas.</p>
+        </article>
       </div>
     </section>
 
-    <section class="support-container">
-      <h3><i class="fa-solid fa-comments"></i> Suporte & Feedback</h3>
-      <p>Encontrou um bug ou tem uma sugestão? Adoraria ouvir!</p>
-      <a href="mailto:contato.dontfile@gmail.com" class="btn btn-support">
-          <i class="fa-solid fa-envelope"></i> Enviar e-mail para contato.dontfile&#64;gmail.com
+    <section class="content-section" aria-labelledby="use-cases-title">
+      <h2 id="use-cases-title">Casos de uso no dia a dia</h2>
+      <ul class="use-cases-list">
+        <li><strong>PC para celular sem cabo:</strong> abra a mesma sala nos dois dispositivos e transfira fotos ou documentos em segundos.</li>
+        <li><strong>Faculdade e copiadoras:</strong> envie um PDF ou apresentação sem fazer login no seu e-mail pessoal em computadores públicos.</li>
+        <li><strong>Troca rápida em equipe:</strong> compartilhe arquivos de trabalho (até {{ maxFileSizeMb }} MB cada) em uma sala temporária bidirecional.</li>
+        <li><strong>PDFs maiores que o anexo do e-mail:</strong> gere um link simples para apostilas, slides e relatórios sem configurar permissões de nuvem.</li>
+      </ul>
+    </section>
+
+    <section class="content-section" aria-labelledby="guides-title">
+      <div class="section-header-row">
+        <h2 id="guides-title">Guias práticos de transferência</h2>
+        <a routerLink="/guias" class="section-link">Ver todos os guias</a>
+      </div>
+      <div class="cards-grid">
+        <article *ngFor="let guide of guides" class="info-card guide-card">
+          <h3>
+            <a [routerLink]="guide.path">{{ guide.title }}</a>
+          </h3>
+          <p>{{ guide.summary }}</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="faq" class="content-section" aria-labelledby="faq-title">
+      <h2 id="faq-title">Perguntas frequentes</h2>
+      <div class="faq-list">
+        <details *ngFor="let item of faqItems" class="faq-item">
+          <summary>{{ item.question }}</summary>
+          <p>{{ item.answer }}</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="content-section two-col-grid" aria-labelledby="about-privacy-title">
+      <article class="info-card">
+        <h2 id="about-privacy-title">Sobre o DontFile</h2>
+        <p>
+          O <strong>DontFile</strong> (<a routerLink="/">dontfile.com.br</a>) é uma ferramenta brasileira
+          gratuita e sem anúncios, criada por Gabriel Cézar e inspirada na simplicidade do DontPad,
+          para transferir arquivos temporários sem burocracia.
+        </p>
+        <p class="card-link-row">
+          <a routerLink="/sobre">Saiba mais sobre o projeto</a>
+        </p>
+      </article>
+
+      <article class="info-card">
+        <h2>Privacidade e armazenamento temporário</h2>
+        <p>
+          O armazenamento do DontFile é <strong>temporário e efêmero</strong>: não há garantia de guarda
+          permanente, anonimato absoluto ou criptografia ponta a ponta. Mantenha seu próprio backup e
+          não envie dados pessoais sensíveis.
+        </p>
+        <p class="card-link-row">
+          <a routerLink="/privacidade">Ler política de privacidade e condições de uso</a>
+        </p>
+      </article>
+    </section>
+
+    <section class="support-container" aria-labelledby="support-title">
+      <h2 id="support-title">Suporte &amp; Feedback</h2>
+      <p>Encontrou um bug, tem alguma dúvida ou sugestão para melhorar o DontFile?</p>
+      <a [href]="'mailto:' + supportEmail" class="btn btn-support">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="m22 7-10 6L2 7"></path>
+        </svg>
+        Enviar e-mail para {{ supportEmail }}
       </a>
     </section>
   </main>
 
-  <footer class="site-footer">
-    Feito com <i class="fa-solid fa-heart" style="color: #ff6b6b;"></i> por Gabriel Cézar
-    <span class="footer-separator">|</span>
-    Inspirado no <a href="https://dontpad.com" target="_blank" rel="noopener noreferrer">dontpad.com</a>
-    <span class="footer-separator">|</span>
-    <a href="#" class="pix-trigger" (click)="openPixModal($event)">Apoie este projeto (PIX)</a>
-  </footer>
-  
-  <div *ngIf="isPixModalVisible" class="modal-backdrop" (click)="closePixModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      
-      <button class="modal-close" (click)="closePixModal()">&times;</button>
-      
-      <i class="fa-solid fa-mug-hot"></i>
-      <h3>Gostou do projeto?</h3>
-      <p>
-        O DontFile é um projeto 100% gratuito e sem anúncios, mantido por mim no meu tempo livre.
-        <br>
-        Seu PIX ajuda a pagar os custos do servidor e (quem sabe) comprar um café para o dev!
-      </p>
+  <app-site-footer></app-site-footer>
 
-      <div class="pix-key-container">
-        <div id="qrcodeCanvas" class="pix-qr-code"></div>
-        <div class="pix-copia-cola">
-            <p>Ou use a chave (Copia e Cola):</p>
-            <div class="input-group">
-                <input type="text" id="pixKeyInput" value="00020126580014BR.GOV.BCB.PIX0136c020f7e1-bf43-417e-a3e5-30e97272b47b5204000053039865802BR5925Gabriel Cezar da Silveira6009SAO PAULO62140510Cu4J7QsPTq63044F82" readonly>
-                <button id="copyPixBtn">Copiar</button>
-            </div>
-        </div>
-      </div>
-      
-    </div>
-  </div>
-
-  <section *ngIf="isPrivacyNoticeVisible" class="privacy-notice" role="dialog" aria-live="polite" aria-label="Aviso de privacidade">
+  <aside
+    *ngIf="isPrivacyNoticeVisible"
+    class="privacy-notice"
+    aria-label="Aviso de privacidade e armazenamento temporário">
     <p>
       <strong>Aviso importante:</strong>
-      N&atilde;o envie dados pessoais sens&iacute;veis. Este servi&ccedil;o &eacute; p&uacute;blico, sem cadastro e sem garantia de guarda permanente.
-      Voc&ecirc; &eacute; respons&aacute;vel pelos arquivos enviados e deve manter seu pr&oacute;prio backup.
-      Os arquivos podem ser removidos sem aviso por limpeza, manuten&ccedil;&atilde;o ou a&ccedil;&otilde;es de usu&aacute;rios com acesso &agrave; sala.
+      Não envie dados pessoais sensíveis. Este serviço é temporário, sem cadastro e sem garantia de
+      guarda permanente. Você é responsável pelos arquivos enviados e deve manter seu próprio backup.
+      Os arquivos podem ser removidos sem aviso por reinício do servidor, manutenção ou ações de
+      usuários com acesso à sala.
     </p>
     <button type="button" class="privacy-notice-btn" (click)="acceptPrivacyNotice()">OK, entendi</button>
-  </section>
-
+  </aside>
 </div>
-

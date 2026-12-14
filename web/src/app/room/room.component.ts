@@ -1,12 +1,13 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpEventType } from '@angular/common/http';
-import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, HostListener, inject, Inject, OnDestroy, OnInit, PLATFORM_ID } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { SeoService } from '../core/seo/seo.service';
 import { RoomAuthService } from '../services/room-auth.service';
-
-declare var QRCode: any;
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 
 export interface FileInfo {
   name: string;
@@ -14,51 +15,72 @@ export interface FileInfo {
   uploadDate: string;
 }
 
+export type FileCategory = 'pdf' | 'image' | 'video' | 'audio' | 'archive' | 'code' | 'doc' | 'sheet' | 'file';
+
 @Component({
   selector: 'app-room',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, SiteFooterComponent],
   templateUrl: './room.component.html',
   styleUrl: './room.component.css'
 })
 export class RoomComponent implements OnInit, OnDestroy {
-  public roomName: string = '';
+  public roomName = '';
   public files: FileInfo[] = [];
-  public isLoading: boolean = true;
-  public uploadProgress: number = 0;
-  public isUploading: boolean = false;
-  public isUploadIndeterminate: boolean = false;
-  public isDragging: boolean = false;
-  public isPixModalVisible: boolean = false;
+  public isLoading = true;
+  public uploadProgress = 0;
+  public isUploading = false;
+  public isUploadIndeterminate = false;
+  public isDragging = false;
 
   // Estado de sala privada
-  public isPrivateRoom: boolean = false;
-  public isRoomLocked: boolean = false;
-  public unlockPassword: string = '';
-  public unlockError: string = '';
-  public isUnlocking: boolean = false;
+  public isPrivateRoom = false;
+  public isRoomLocked = false;
+  public unlockPassword = '';
+  public unlockError = '';
+  public isUnlocking = false;
 
   // Modal de definir senha ("Tornar privada")
-  public isLockModalVisible: boolean = false;
-  public lockPassword: string = '';
-  public lockPasswordConfirm: string = '';
-  public lockError: string = '';
-  public isLocking: boolean = false;
+  public isLockModalVisible = false;
+  public lockPassword = '';
+  public lockPasswordConfirm = '';
+  public lockError = '';
+  public isLocking = false;
 
-  private isQrCodeScriptLoaded: boolean = false;
-  private qrCodeInstance: any;
-  private refreshInterval: any;
-  private pendingUploads: number = 0;
+  private readonly destroyRef = inject(DestroyRef);
+  private refreshInterval?: ReturnType<typeof setInterval>;
+  private pendingUploads = 0;
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isLockModalVisible && !this.isLocking) {
+      this.closeLockModal();
+    }
+  }
+
+  trackByFileName(_index: number, file: FileInfo): string {
+    return file.name;
+  }
 
   constructor(
-    private route: Router,
-    private http: HttpClient,
-    private roomAuth: RoomAuthService
+    private readonly route: Router,
+    private readonly http: HttpClient,
+    private readonly roomAuth: RoomAuthService,
+    private readonly seo: SeoService,
+    @Inject(PLATFORM_ID) private readonly platformId: object
   ) {}
 
   ngOnInit(): void {
-    this.roomName = this.route.url.slice(1).replace(/^\/+|\/+$/g, '');
-    this.initializeRoomAccess();
+    this.seo.applyNoIndex('Sala de Arquivos – DontFile');
+
+    const rawUrl = this.route.url.split('?')[0].split('#')[0];
+    this.roomName = rawUrl.slice(1).replace(/^\/+|\/+$/g, '');
+
+    if (isPlatformBrowser(this.platformId)) {
+      this.initializeRoomAccess();
+    } else {
+      this.isLoading = false;
+    }
   }
 
   ngOnDestroy(): void {
@@ -66,6 +88,9 @@ export class RoomComponent implements OnInit, OnDestroy {
   }
 
   private startPolling(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     this.stopPolling();
     this.refreshInterval = setInterval(() => {
       if (!this.isRoomLocked) {
@@ -88,7 +113,10 @@ export class RoomComponent implements OnInit, OnDestroy {
     }
 
     this.isLoading = true;
-    this.roomAuth.getAccessStatus(this.roomName).subscribe({
+    this.roomAuth
+      .getAccessStatus(this.roomName)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (status) => {
         this.isPrivateRoom = status.isPrivate;
         if (status.isPrivate && !status.unlocked) {
@@ -155,6 +183,7 @@ export class RoomComponent implements OnInit, OnDestroy {
     this.roomAuth
       .lockRoom(this.roomName, this.lockPassword)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isLocking = false;
         })
@@ -190,6 +219,7 @@ export class RoomComponent implements OnInit, OnDestroy {
     this.roomAuth
       .unlockRoom(this.roomName, this.unlockPassword)
       .pipe(
+        takeUntilDestroyed(this.destroyRef),
         finalize(() => {
           this.isUnlocking = false;
         })
@@ -220,6 +250,13 @@ export class RoomComponent implements OnInit, OnDestroy {
   }
 
   copyRoomLink(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    if (!navigator?.clipboard?.writeText) {
+      alert('Copie o link diretamente da barra de endereço do navegador.');
+      return;
+    }
     const url = window.location.href;
     navigator.clipboard
       .writeText(url)
@@ -233,6 +270,9 @@ export class RoomComponent implements OnInit, OnDestroy {
   }
 
   clearRoom(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     const confirmMessage = this.isPrivateRoom
       ? 'Tem certeza que deseja apagar TODOS os arquivos desta sala? A proteção por senha também será removida.'
       : 'Tem certeza que deseja apagar TODOS os arquivos desta sala? Esta ação é irreversível.';
@@ -245,6 +285,7 @@ export class RoomComponent implements OnInit, OnDestroy {
       .delete(`/api/${this.roomName}/delete-all`, {
         headers: this.roomAuth.getAuthHeaders(this.roomName)
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.roomAuth.clearToken(this.roomName);
@@ -257,7 +298,7 @@ export class RoomComponent implements OnInit, OnDestroy {
             this.handleUnauthorizedError();
             return;
           }
-          alert('❌ Erro ao limpar a sala.');
+          alert('Erro ao limpar a sala.');
           console.error(err);
         }
       });
@@ -270,6 +311,7 @@ export class RoomComponent implements OnInit, OnDestroy {
       .get<FileInfo[]>(`/api/${this.roomName}/files`, {
         headers: this.roomAuth.getAuthHeaders(this.roomName)
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
           this.files = data.sort(
@@ -317,7 +359,7 @@ export class RoomComponent implements OnInit, OnDestroy {
       const file = files[i];
 
       if (file.size > 100 * 1024 * 1024) {
-        alert(`❌ Arquivo "${file.name}" é muito grande (máx: 100MB)`);
+        alert(`Arquivo "${file.name}" é muito grande (máx: 100MB)`);
         continue;
       }
 
@@ -336,6 +378,7 @@ export class RoomComponent implements OnInit, OnDestroy {
           observe: 'events'
         })
         .pipe(
+          takeUntilDestroyed(this.destroyRef),
           finalize(() => {
             this.pendingUploads = Math.max(0, this.pendingUploads - 1);
             if (this.pendingUploads === 0) {
@@ -366,7 +409,7 @@ export class RoomComponent implements OnInit, OnDestroy {
               this.handleUnauthorizedError();
               return;
             }
-            alert('❌ Erro no upload: ' + file.name);
+            alert('Erro no upload: ' + file.name);
             console.error(err);
           }
         });
@@ -374,12 +417,18 @@ export class RoomComponent implements OnInit, OnDestroy {
   }
 
   downloadFile(filename: string): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     if (!this.isPrivateRoom) {
       window.location.href = `/api/${this.roomName}/download/${encodeURIComponent(filename)}`;
       return;
     }
 
-    this.roomAuth.requestDownloadTicket(this.roomName, filename).subscribe({
+    this.roomAuth
+      .requestDownloadTicket(this.roomName, filename)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (res) => {
         window.location.href = `/api/${this.roomName}/download/${encodeURIComponent(filename)}?ticket=${encodeURIComponent(res.ticket)}`;
       },
@@ -388,19 +437,23 @@ export class RoomComponent implements OnInit, OnDestroy {
           this.handleUnauthorizedError();
           return;
         }
-        alert('❌ Erro ao iniciar download do arquivo.');
+        alert('Erro ao iniciar download do arquivo.');
         console.error(err);
       }
     });
   }
 
   deleteFile(filename: string): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
     if (!confirm(`Tem certeza que deseja deletar "${filename}"?`)) return;
 
     this.http
       .delete(`/api/${this.roomName}/delete/${encodeURIComponent(filename)}`, {
         headers: this.roomAuth.getAuthHeaders(this.roomName)
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.loadFiles();
@@ -410,7 +463,7 @@ export class RoomComponent implements OnInit, OnDestroy {
             this.handleUnauthorizedError();
             return;
           }
-          alert('❌ Erro ao deletar arquivo');
+          alert('Erro ao deletar arquivo');
           console.error(err);
         }
       });
@@ -434,147 +487,55 @@ export class RoomComponent implements OnInit, OnDestroy {
     });
   }
 
-  getFileIconHTML(filename: string): string {
+  getFileCategory(filename: string): FileCategory {
     const extension = filename.split('.').pop()?.toLowerCase() || '';
-    let iconClass = 'fa-solid fa-file';
     switch (extension) {
       case 'pdf':
-        iconClass = 'fa-solid fa-file-pdf';
-        break;
-      case 'py':
-        iconClass = 'fa-brands fa-python';
-        break;
-      case 'js':
-        iconClass = 'fa-brands fa-js';
-        break;
-      case 'html':
-      case 'htm':
-        iconClass = 'fa-brands fa-html5';
-        break;
-      case 'css':
-        iconClass = 'fa-brands fa-css3-alt';
-        break;
-      case 'txt':
-      case 'md':
-        iconClass = 'fa-solid fa-file-lines';
-        break;
-      case 'doc':
-      case 'docx':
-        iconClass = 'fa-solid fa-file-word';
-        break;
-      case 'xls':
-      case 'xlsx':
-        iconClass = 'fa-solid fa-file-excel';
-        break;
-      case 'ppt':
-      case 'pptx':
-        iconClass = 'fa-solid fa-file-powerpoint';
-        break;
-      case 'zip':
-      case 'rar':
-      case '7z':
-        iconClass = 'fa-solid fa-file-zipper';
-        break;
+        return 'pdf';
       case 'png':
       case 'jpg':
       case 'jpeg':
       case 'gif':
       case 'webp':
-        iconClass = 'fa-solid fa-file-image';
-        break;
-      case 'mp3':
-      case 'wav':
-        iconClass = 'fa-solid fa-file-audio';
-        break;
+      case 'svg':
+        return 'image';
       case 'mp4':
       case 'mov':
       case 'avi':
-        iconClass = 'fa-solid fa-file-video';
-        break;
+      case 'mkv':
+        return 'video';
+      case 'mp3':
+      case 'wav':
+      case 'ogg':
+        return 'audio';
+      case 'zip':
+      case 'rar':
+      case '7z':
+      case 'tar':
+      case 'gz':
+        return 'archive';
+      case 'js':
+      case 'ts':
+      case 'py':
+      case 'html':
+      case 'htm':
+      case 'css':
+      case 'json':
       case 'sql':
-        iconClass = 'fa-solid fa-database';
-        break;
-    }
-    return `<i class="file-icon ${iconClass}"></i>`;
-  }
-
-  openPixModal(event: MouseEvent): void {
-    event.preventDefault();
-    this.isPixModalVisible = true;
-
-    setTimeout(() => {
-      if (!this.isQrCodeScriptLoaded && typeof QRCode !== 'undefined') {
-        this.generateQRCodeAndSetupClipboard();
-        this.isQrCodeScriptLoaded = true;
-      } else if (typeof QRCode === 'undefined') {
-        this.loadQrCodeScript().then(() => {
-          this.isQrCodeScriptLoaded = true;
-          this.generateQRCodeAndSetupClipboard();
-        });
-      }
-    }, 0);
-  }
-
-  closePixModal(): void {
-    this.isPixModalVisible = false;
-  }
-
-  private loadQrCodeScript(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (document.getElementById('qrcode-script')) {
-        resolve();
-        return;
-      }
-      const script = document.createElement('script');
-      script.id = 'qrcode-script';
-      script.src = 'https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js';
-      script.onload = () => resolve();
-      script.onerror = (error) => reject(error);
-      document.head.appendChild(script);
-    });
-  }
-
-  private generateQRCodeAndSetupClipboard(): void {
-    const qrCodeContainer = document.getElementById('qrcodeCanvasRoom');
-    const pixInput = document.getElementById('pixKeyInputRoom') as HTMLInputElement;
-
-    if (qrCodeContainer && pixInput && typeof QRCode !== 'undefined') {
-      const pixKey = pixInput.value;
-      if (pixKey) {
-        qrCodeContainer.innerHTML = '';
-        this.qrCodeInstance = new QRCode(qrCodeContainer, {
-          text: pixKey,
-          width: 190,
-          height: 190,
-          correctLevel: QRCode.CorrectLevel.M
-        });
-      }
-    }
-    this.setupClipboard();
-  }
-
-  setupClipboard(): void {
-    const copyBtn = document.getElementById('copyPixBtnRoom');
-    const pixInput = document.getElementById('pixKeyInputRoom') as HTMLInputElement;
-
-    if (copyBtn && pixInput) {
-      const newCopyBtn = copyBtn.cloneNode(true);
-      copyBtn.parentNode?.replaceChild(newCopyBtn, copyBtn);
-
-      newCopyBtn.addEventListener('click', () => {
-        pixInput.select();
-        pixInput.setSelectionRange(0, 99999);
-        try {
-          navigator.clipboard.writeText(pixInput.value);
-          newCopyBtn.textContent = 'Copiado!';
-          setTimeout(() => {
-            newCopyBtn.textContent = 'Copiar';
-          }, 2000);
-        } catch (err) {
-          console.error('Falha ao copiar:', err);
-          alert('Falha ao copiar a chave.');
-        }
-      });
+        return 'code';
+      case 'xls':
+      case 'xlsx':
+      case 'csv':
+        return 'sheet';
+      case 'doc':
+      case 'docx':
+      case 'txt':
+      case 'md':
+      case 'ppt':
+      case 'pptx':
+        return 'doc';
+      default:
+        return 'file';
     }
   }
 }

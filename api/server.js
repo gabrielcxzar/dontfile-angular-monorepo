@@ -1,8 +1,21 @@
+const compression = require('compression');
 const crypto = require('crypto');
 const express = require('express');
 const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
+const {
+  INSTITUTIONAL_ROUTES,
+  INSTITUTIONAL_ROUTE_SET,
+  RESERVED_PREFIXES,
+  INTERNAL_SHELL_PATHS,
+  buildDefaultRobotsTxt,
+  buildDefaultSitemapXml,
+  isReservedSubpathNotFound,
+  hasMissingStaticExtension
+} = require('./seo-routes');
+
+const RESERVED_PREFIX_SET = new Set(RESERVED_PREFIXES);
 
 const DEFAULT_PORT = process.env.PORT || 3000;
 const CANONICAL_DOMAIN = process.env.CANONICAL_DOMAIN || 'dontfile.com.br';
@@ -55,6 +68,10 @@ function normalizeRoomName(rawRoom) {
     if (!segment || segment === '.' || segment === '..') {
       return null;
     }
+  }
+
+  if (RESERVED_PREFIX_SET.has(segments[0].toLowerCase())) {
+    return null;
   }
 
   return segments.join('/');
@@ -132,6 +149,12 @@ function createApp(options = {}) {
 
   const unlockAttempts = new Map();
   const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  const canonicalDomain = (options.canonicalDomain || CANONICAL_DOMAIN).toLowerCase();
+  const legacyRenderDomain = (options.legacyRenderDomain || LEGACY_RENDER_DOMAIN).toLowerCase();
+  const wwwCanonicalDomain = `www.${canonicalDomain}`;
 
   function signPayload(payload) {
     const encodedPayload = toBase64Url(JSON.stringify(payload));
@@ -325,17 +348,152 @@ function createApp(options = {}) {
     });
   }
 
-  // Redireciona o subdomínio legado do Render para o domínio oficial.
+  // Compressão HTTP padrão (gzip/deflate) para páginas institucionais e assets estáticos.
+  // Ignora /api/* (case-insensitive) para não comprimir downloads binários nem respostas sensíveis no-store.
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (/^\/api(?:\/|$)/i.test(req.path)) {
+          return false;
+        }
+        return compression.filter(req, res);
+      }
+    })
+  );
+
+  // Cabeçalhos básicos de segurança HTTP (incluindo CSP compatível com Angular 19 SSG + Google Fonts)
   app.use((req, res, next) => {
-    const host = (req.headers.host || '').split(':')[0].toLowerCase();
-    if (host === LEGACY_RENDER_DOMAIN) {
-      return res.redirect(301, `https://${CANONICAL_DOMAIN}${req.originalUrl}`);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.set(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: https:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'"
+      ].join('; ')
+    );
+    next();
+  });
+
+  // Normalização canônica em salto único 301 (host legado/www, HTTPS atrás de proxy,
+  // lowercase e remoção de barra final em rotas institucionais).
+  app.use((req, res, next) => {
+    const rawHost = (req.headers.host || '').split(':')[0].toLowerCase();
+    const isLegacyOrWww = rawHost === legacyRenderDomain || rawHost === wwwCanonicalDomain;
+    const isCanonicalHost = rawHost === canonicalDomain;
+    const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const needsHttps = (isCanonicalHost || isLegacyOrWww) && forwardedProto === 'http';
+
+    const queryIndex = req.originalUrl.indexOf('?');
+    const rawPathname = queryIndex >= 0 ? req.originalUrl.slice(0, queryIndex) : req.originalUrl;
+    const rawSearch = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
+
+    let targetPathname = rawPathname;
+    const isReadMethod = req.method === 'GET' || req.method === 'HEAD';
+    const isApiPath = rawPathname === '/api' || rawPathname.startsWith('/api/');
+
+    if (isReadMethod && !isApiPath) {
+      let candidate = rawPathname;
+      const lowerCandidate = candidate.toLowerCase();
+      if (lowerCandidate === '/index.html') {
+        candidate = '/';
+      } else if (lowerCandidate.endsWith('/index.html')) {
+        const withoutIndex = candidate.slice(0, -'/index.html'.length) || '/';
+        if (INSTITUTIONAL_ROUTE_SET.has(withoutIndex.toLowerCase())) {
+          candidate = withoutIndex;
+        }
+      }
+      const stripped = candidate.length > 1 ? candidate.replace(/\/+$/, '') : candidate;
+      const strippedLower = stripped.toLowerCase();
+      if (INSTITUTIONAL_ROUTE_SET.has(strippedLower)) {
+        targetPathname = strippedLower;
+      }
     }
+
+    if (isLegacyOrWww || needsHttps) {
+      return res.redirect(301, `https://${canonicalDomain}${targetPathname}${rawSearch}`);
+    }
+
+    if (targetPathname !== rawPathname) {
+      return res.redirect(301, `${targetPathname}${rawSearch}`);
+    }
+
+    next();
+  });
+
+  // Política explícita de não indexação em todos os endpoints da API e downloads
+  app.use('/api', (req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
     next();
   });
 
   app.use(express.json());
-  app.use(express.static(publicDir));
+
+  function sendNotFound(res) {
+    res.set('X-Robots-Tag', 'noindex, noarchive');
+    res.set('Cache-Control', 'no-store');
+    const notFoundPath = path.join(publicDir, '404.html');
+    if (fs.existsSync(notFoundPath)) {
+      return res.status(404).sendFile(notFoundPath);
+    }
+    return res.status(404).type('text/plain; charset=utf-8').send('Página não encontrada');
+  }
+
+  // Bloqueia acesso direto aos shells internos e arquivos index.html residuais para evitar URLs duplicadas
+  app.use((req, res, next) => {
+    const lowerPath = req.path.toLowerCase();
+    if (INTERNAL_SHELL_PATHS.has(lowerPath) || lowerPath.endsWith('/index.html')) {
+      return sendNotFound(res);
+    }
+    next();
+  });
+
+  // Metadados técnicos explícitos (robots.txt e sitemap.xml) com Content-Type correto
+  app.get('/robots.txt', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    const robotsPath = path.join(publicDir, 'robots.txt');
+    if (fs.existsSync(robotsPath)) {
+      res.type('text/plain; charset=utf-8');
+      return res.sendFile(robotsPath);
+    }
+    return res.type('text/plain; charset=utf-8').send(buildDefaultRobotsTxt(canonicalDomain));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    const sitemapPath = path.join(publicDir, 'sitemap.xml');
+    if (fs.existsSync(sitemapPath)) {
+      res.type('application/xml; charset=utf-8');
+      return res.sendFile(sitemapPath);
+    }
+    return res.type('application/xml; charset=utf-8').send(buildDefaultSitemapXml(canonicalDomain));
+  });
+
+  // Arquivos estáticos (index:false e redirect:false evitam loop 301 em pastas SSG)
+  app.use(
+    express.static(publicDir, {
+      index: false,
+      redirect: false,
+      setHeaders: (res, filePath) => {
+        const fileName = path.basename(filePath);
+        if (/-[A-Z0-9]{8}\.(js|css)$/i.test(fileName)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (/\.(png|ico|svg|webp|jpg|jpeg|webmanifest|woff2?)$/i.test(fileName)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+        }
+      }
+    })
+  );
 
   // Configuração do Multer com destino validado
   const storage = multer.diskStorage({
@@ -365,9 +523,21 @@ function createApp(options = {}) {
     limits: { fileSize: MAX_FILE_SIZE_BYTES }
   });
 
-  app.get('/', (req, res) => {
-    res.sendFile(path.join(publicDir, 'index.html'));
-  });
+  function sendInstitutionalPage(routePath, res) {
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+    const relativeSegments = routePath === '/' ? [] : routePath.slice(1).split('/');
+    const prerenderedPath = path.join(publicDir, ...relativeSegments, 'index.html');
+    if (fs.existsSync(prerenderedPath)) {
+      return res.sendFile(prerenderedPath);
+    }
+    return res.sendFile(path.join(publicDir, 'index.html'));
+  }
+
+  for (const institutionalRoute of INSTITUTIONAL_ROUTES) {
+    app.get(institutionalRoute, (req, res) => {
+      sendInstitutionalPage(institutionalRoute, res);
+    });
+  }
 
   // API: Consultar se a sala é privada e se o token atual é válido
   app.get('/api/:room(*)/access', requireValidRoom, (req, res) => {
@@ -635,9 +805,19 @@ function createApp(options = {}) {
     res.status(404).json({ error: 'Endpoint da API não encontrado' });
   });
 
-  // Rota dinâmica para cada "sala" (SPA fallback)
+  // Rota dinâmica para cada "sala" (CSR shell dedicado com noindex) + 404 para subpaths reservados/assets ausentes
   app.get('/:room(*)', (req, res) => {
-    res.sendFile(path.join(publicDir, 'index.html'));
+    if (isReservedSubpathNotFound(req.path) || hasMissingStaticExtension(req.path)) {
+      return sendNotFound(res);
+    }
+
+    res.set('X-Robots-Tag', 'noindex, noarchive');
+    res.set('Cache-Control', 'no-store');
+    const roomShellPath = path.join(publicDir, 'room-shell.html');
+    if (fs.existsSync(roomShellPath)) {
+      return res.sendFile(roomShellPath);
+    }
+    return res.sendFile(path.join(publicDir, 'index.html'));
   });
 
   // Middleware global de tratamento de erros
@@ -653,7 +833,7 @@ function createApp(options = {}) {
     }
     if (err && err.code === 'ENOSPC') {
       console.error('ALERTA: Armazenamento da VM está cheio!');
-      return res.status(507).json({ error: 'Sem armazenamento disponível. Contate o suporte: dontfile@gmail.com' });
+      return res.status(507).json({ error: 'Sem armazenamento disponível. Contate o suporte: contato.dontfile@gmail.com' });
     }
 
     console.error(err?.stack || err);

@@ -56,9 +56,9 @@ buildCommand: cd web && npm ci && npm run build:deploy && cd ../api && npm ci
 startCommand: cd api && npm start
 ```
 
-1. O Angular é compilado gerando os artefatos estáticos na pasta `web/dist/dontfile-web/browser`.
-2. O script `build:deploy` executa `rimraf ../api/public` e copia a saída do build para `api/public` usando `ncp`.
-3. O servidor Express é iniciado em `api/server.js` e serve a pasta `public/` contendo a SPA.
+1. O Angular é compilado com pré-renderização estática (SSG) das rotas institucionais (`web/prerender-routes.txt`) gerando `web/dist/dontfile-web/browser`.
+2. O script `build:deploy` executa `ng build && node scripts/prepare-deploy.mjs`, copiando os estáticos para `api/public` e gerando `room-shell.html`, `404.html` estático, `robots.txt` e `sitemap.xml`.
+3. O servidor Express é iniciado em `api/server.js`, aplicando compressão HTTP (`compression`, fora de `/api/*`), redirecionamento canônico `301` em salto único, cabeçalhos de segurança e `X-Robots-Tag`.
 
 ---
 
@@ -107,13 +107,17 @@ dontfile-angular-monorepo/
 ## 4. Estratégia de Roteamento
 
 ### Backend (Express)
-- Rotas `/api/:room(*)/...` são interceptadas antes para fornecer respostas JSON ou streams de download.
-- A rota raiz `app.get('/', ...)` serve `public/index.html`.
-- A rota coringa `app.get('/:room(*)', ...)` serve `public/index.html` como fallback para permitir que o roteador client-side do Angular assuma a navegação sem erros 404 ao recarregar a página.
+- Normalização canônica `301` em salto único (host legado Render, `www`, HTTP atrás de proxy, `/index.html`, lowercase e remoção de trailing slash em rotas institucionais).
+- Rotas `/api/:room(*)/...` enviam `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` e fornecem respostas JSON ou streams de download.
+- `/robots.txt` e `/sitemap.xml` são servidos explicitamente com `Content-Type` válido.
+- Rotas institucionais (`/`, `/sobre`, `/privacidade`, `/guias`, `/guias/:slug`) servem os arquivos pré-renderizados em `public/` (com `express.static(..., { index: false, redirect: false })`).
+- Subpaths inválidos dos prefixos reservados, shells internos e extensões estáticas ausentes retornam `404` com `404.html` estático e `X-Robots-Tag: noindex, noarchive`.
+- A rota coringa `app.get('/:room(*)', ...)` aplica `X-Robots-Tag: noindex, noarchive` e `Cache-Control: no-store`, servindo `public/room-shell.html` (CSR dedicado para salas).
 
 ### Frontend (Angular Router)
-- `''` -> `HomeComponent` (página inicial para informar o nome da sala).
-- `'**'` -> `RoomComponent` (componente da sala que lê `router.url` para descobrir o nome da sala).
+- `''` -> `HomeComponent` (página inicial pré-renderizada com criador de salas e conteúdo institucional).
+- `'sobre'`, `'privacidade'`, `'guias'`, `'guias/:slug'` -> páginas institucionais e guias lazy-loaded e pré-renderizados (com subpaths inválidos direcionados para `NotFoundComponent`).
+- `'**'` -> `RoomComponent` (lazy-loaded; limpa canonical/JSON-LD, aplica `noindex` e lê `router.url` para operar a sala).
 
 ---
 

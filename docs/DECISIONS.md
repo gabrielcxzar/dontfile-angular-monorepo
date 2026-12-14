@@ -53,10 +53,37 @@ Este documento registra o histórico imutável de Decisões Arquiteturais (ADRs 
 
 ---
 
+## ADR-005: Pré-renderização Estática (SSG) para Rotas Institucionais + CSR Dedicado para Salas
+
+- **Data:** 2026-12-04
+- **Contexto:** O HTML entregue inicialmente pela SPA Angular pura era vazio (`<app-root></app-root>`), sem metadados específicos por rota e com `robots.txt`/`sitemap.xml` caindo no fallback da SPA, impedindo indexação saudável e prejudicando LCP/FCP.
+- **Decisão:** Habilitar pré-renderização estática em build time (`ssr: false`, `prerender.routesFile`) via `@angular-devkit/build-angular:application` exclusivamente para as 8 rotas públicas institucionais, enquanto `web/scripts/prepare-deploy.mjs` gera `api/public/room-shell.html` (a partir de `index.csr.html`, com `noindex, noarchive` e sem conteúdo/canonical/JSON-LD da Home) e um `404.html` estático para erros HTTP 404.
+- **Motivação:** Entregar HTML completo, acessível e rastreável antes do JavaScript nas páginas institucionais sem precisar manter um servidor SSR em runtime, preservando 100% da arquitetura integrada em `render.yaml` e `api/server.js`.
+- **Alternativas Consideradas:**
+  - SSR completo em runtime no Node.js (adicionaria custo de CPU/memória na VM gratuita do Render e risco de renderizar salas no servidor).
+  - Separar frontend institucional em hospedagem distinta imediatamente (aumentaria complexidade de roteamento antes da necessidade comprovada).
+- **Impacto:** Compatibilidade integral com `build:deploy`; `express.static` passa a operar com `{ index: false, redirect: false }` para evitar loops `301` com pastas SSG; salas permanecem 100% CSR e isoladas da indexação.
+
+---
+
+## ADR-006: Reserva Mínima de Namespace Institucional e Política Explícita de `X-Robots-Tag`
+
+- **Data:** 2026-12-04
+- **Contexto:** Como qualquer rota raiz `/:room(*)` cria uma sala dinâmica, era necessário publicar páginas institucionais e guias em português sem quebrar links de salas existentes nem expor salas de usuários aos buscadores.
+- **Decisão:** Reservar apenas 3 novos segmentos raiz (`/sobre`, `/privacidade`, `/guias`) além de `/api`, documentados em [api/seo-routes.js](../api/seo-routes.js) e [web/src/app/core/seo/seo.config.ts](../web/src/app/core/seo/seo.config.ts). Aplicar `X-Robots-Tag: noindex, noarchive` em `/:room(*)` e `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet` em `/api/*`, mantendo `robots.txt` com `Disallow: /api/` (sem bloquear salas no `robots.txt` para permitir leitura da diretiva `noindex`).
+- **Motivação:** Proteger rigorosamente a privacidade das salas e arquivos enquanto minimiza o risco de colisão com nomes comuns de salas.
+- **Alternativas Consideradas:**
+  - Bloquear salas em `robots.txt` (impediria o Googlebot de ler `noindex` em URLs compartilhadas externamente).
+  - Multiplicar dezenas de rotas de topo por palavra-chave (aumentaria colisões e geraria conteúdo artificial).
+- **Impacto:** Salas de usuários e downloads permanecem protegidos contra indexação; subcaminhos inválidos de `/sobre/*`, `/privacidade/*` e `/guias/*` retornam `404` estático `noindex`.
+
+---
+
 ## Documentos Relacionados
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [SPEC.md](SPEC.md)
+- [SEO.md](SEO.md)
 - [MEMORY.md](MEMORY.md)
 - [README.md](../README.md)
 

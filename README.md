@@ -1,8 +1,10 @@
 # DontFile
 
-Um serviço de transferência de arquivos simples, rápido, efêmero e anônimo, inspirado no DontPad. Crie uma sala, arraste seus arquivos e compartilhe o link.
+**DontFile** é uma ferramenta brasileira gratuita e sem anúncios de transferência temporária de arquivos pelo navegador, inspirada na simplicidade do DontPad. Crie uma sala por link, envie arquivos de até 100 MB (com proteção opcional por senha única) e compartilhe sem criar conta, sem login, sem e-mail e sem instalar aplicativos.
 
-**Link do projeto ao vivo:** [https://dontfile.com.br/](https://dontfile.com.br/)
+**Domínio oficial:** [https://dontfile.com.br/](https://dontfile.com.br/)  
+**Suporte:** `contato.dontfile@gmail.com`  
+*(Projeto oficial mantido por Gabriel Cézar em `gabrielcxzar/dontfile-angular-monorepo`, sem vínculo com projetos homônimos de terceiros.)*
 
 ---
 
@@ -28,9 +30,9 @@ O repositório segue o Padrão Corporativo de Desenvolvimento Assistido por Inte
 
 ## Dependências e Tecnologias
 
-- **Backend:** Node.js (>= 18.0.0), Express.js (v4.18.2), Multer (v1.4.5-lts.1).
-- **Frontend:** Angular 19 (v19.2.0), TypeScript (v5.7.2), RxJS (v7.8.0), FontAwesome 6.5.1, Google Fonts (Poppins).
-- **Build / Deploy:** Angular CLI 19, `rimraf`, `ncp`, Render PaaS (`render.yaml`).
+- **Backend:** Node.js (>= 18.0.0), Express.js (v4.18.2), Multer (v1.4.5-lts.1), Compression (`compression`).
+- **Frontend:** Angular 19 (v19.2.x) com SSG/Prerender (`@angular/platform-server`, `@angular/ssr`), TypeScript (v5.7.2), RxJS (v7.8.0), ícones SVG inline e Google Fonts (Poppins).
+- **Build / Deploy:** Angular CLI 19 (`ng build` + `web/scripts/prepare-deploy.mjs`), Render PaaS (`render.yaml`).
 
 ---
 
@@ -76,12 +78,14 @@ Toda a base de conhecimento do projeto está estruturada em links navegáveis e 
 ### Arquitetura e Especificações Técnicas (`docs/`)
 - [Arquitetura do Sistema e Diagramas](docs/ARCHITECTURE.md)
 - [Especificação Técnica e Contratos de API](docs/SPEC.md)
+- [Arquitetura, Estratégia e Operação de SEO](docs/SEO.md)
 - [Roadmap e Débitos Técnicos](docs/ROADMAP.md)
 - [Registro de Decisões Arquiteturais (ADRs)](docs/DECISIONS.md)
 - [Padrões de Código e Design](docs/PATTERNS.md)
 - [Exemplos de Chamadas cURL e Snippets](docs/EXAMPLES.md)
 
 ### Artefatos Analíticos e Auditorias (`.meta/`)
+- [Relatório de Auditoria e Reestruturação de SEO](.meta/SEO_AUDIT_REPORT.md)
 - [Relatório de Auditoria Técnica Inicial](.meta/AUDIT.md)
 - [Inventário Completo de Módulos e Componentes](.meta/INVENTORY.md)
 - [Índice Geral de Arquivos do Repositório](.meta/FILE_INDEX.md)

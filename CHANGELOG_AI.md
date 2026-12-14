@@ -107,3 +107,29 @@ Este documento registra de forma auditável e cronológica todas as alterações
 - **Impacto:** Salas públicas permanecem inalteradas; salas privadas passam a exigir senha e token válido em todas as rotas de API.
 - **Riscos:** Como o armazenamento no Render Free Tier é efêmero, os arquivos e os metadados de bloqueio em `api/room-meta/` expiram juntos quando a instância reinicia.
 - **Necessita Validação Humana?:** Não.
+
+---
+
+## [2026-12-04] — Reestruturação Completa de SEO, Angular 19 SSG, Privacidade de Indexação e Descoberta Orgânica
+
+- **Agente:** Antigravity (Google DeepMind)
+- **Modelo:** Gemini 4 Neon (High)
+- **Objetivo:** Preparar tecnicamente o DontFile (`https://dontfile.com.br/`) para indexação limpa, desambiguação de marca e descoberta orgânica no Brasil, mantendo a simplicidade da ferramenta e a privacidade integral das salas e arquivos dos usuários.
+- **Arquivos Modificados / Criados:**
+  - `specs/002-seo-ssg-discovery/` (`spec.md`, `plan.md`, `tasks.md`)
+  - `api/seo-routes.js`, `api/server.js`, `api/package.json`, `api/package-lock.json`, `api/test/server.test.js`
+  - `web/angular.json`, `web/package.json`, `web/package-lock.json`, `web/tsconfig.app.json`, `web/prerender-routes.txt`
+  - `web/scripts/generate-assets.mjs`, `web/scripts/prepare-deploy.mjs`
+  - `web/public/` (`og-image.png`, `logo-512.png`, `apple-touch-icon.png`, `favicon-96.png`, `favicon-48.png`, `favicon.ico`, `pix-qr.svg`, `site.webmanifest`)
+  - `web/src/index.html`, `web/src/styles.css`, `web/src/main.server.ts`, `web/src/app/app.config.ts`, `web/src/app/app.config.server.ts`, `web/src/app/app.routes.ts`, `web/src/app/app.component.spec.ts`
+  - `web/src/app/core/seo/` (`seo.config.ts`, `seo.service.ts`, `seo.service.spec.ts`)
+  - `web/src/app/shared/` (`site-header/`, `site-footer/`, `pix-modal/`, `room-creator/` + spec)
+  - `web/src/app/pages/` (`about/`, `privacy/`, `guides/`, `guide-detail/`, `not-found/`)
+  - `web/src/app/home/*`, `web/src/app/room/*`
+  - `api/public/` (rebuild completo de produção via `npm run build:deploy`)
+  - `docs/SEO.md`, `.meta/SEO_AUDIT_REPORT.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SPEC.md`, `docs/DECISIONS.md`, `.ai/CONTEXT.md`, `.ai/MEMORY.md`, `CHANGELOG.md`, `CHANGELOG_AI.md`
+- **Resumo Técnico:** Auditoria inicial ao vivo + baseline Lighthouse; implementação de pré-renderização estática (SSG) Angular 19 para 8 rotas institucionais e shell CSR dedicado (`room-shell.html` + `404.html` estático); cabeçalhos `X-Robots-Tag: noindex` em salas, API e downloads; `/robots.txt` e `/sitemap.xml` válidos; redirecionamento canônico `301` em salto único; compressão HTTP via `compression` fora de `/api/*`; remoção de FontAwesome CDN e `cdn.rawgit.com`; criação da camada centralizada de SEO/JSON-LD e de 4 guias práticos em `pt-BR`; revisão de segurança e qualidade com correções de ciclo de vida (`takeUntilDestroyed`, `trackBy`), escape JSON-LD, 404 estático, bloqueio de prefixos reservados na API, `Content-Security-Policy` e atualização do Express 4.x (`npm audit` limpo na API).
+- **Motivação:** Atendimento integral à missão de SEO, indexação, posicionamento e descoberta orgânica seguindo SDD (`AGENTS.md`) e governança corporativa (`.ai/`).
+- **Impacto:** Lighthouse SEO elevado de 83 para 100, Accessibility de 96 para 100 e Performance Mobile de 67 para 87 (Desktop 100/100/100/100); HTML completo pré-renderizado nas 8 rotas institucionais e proteção explícita contra indexação de salas e arquivos.
+- **Riscos:** Reserva dos 3 segmentos raiz `/sobre`, `/privacidade` e `/guias`; cold start do Render Free Tier permanece dependente de eventual ativação de Cloudflare Free ou upgrade de plano; deploy em produção reinicia a VM efêmera.
+- **Necessita Validação Humana?:** Sim (confirmar reserva de rotas institucionais, revisar copy/diff, autorizar commit/push/deploy e executar etapas manuais no Google Search Console, Bing Webmaster Tools e GitHub).

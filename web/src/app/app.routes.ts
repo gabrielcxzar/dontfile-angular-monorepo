@@ -1,16 +1,52 @@
 import { Routes } from '@angular/router';
 
-// 1. Importe seus novos componentes
 import { HomeComponent } from './home/home.component';
-import { RoomComponent } from './room/room.component';
+
+const loadNotFound = () =>
+  import('./pages/not-found/not-found.component').then((m) => m.NotFoundComponent);
 
 export const routes: Routes = [
-    // 2. Rota para a Homepage (ex: /)
-    { path: '', component: HomeComponent },
-
-    // 3. Rota para a Sala (ex: /sala-xyz)
-    { path: '**', component: RoomComponent },
-
-    // Opcional: Uma rota "catch-all" para páginas não encontradas
-    { path: '**', redirectTo: '' }
+  { path: '', component: HomeComponent },
+  {
+    path: 'sobre',
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./pages/about/about-page.component').then((m) => m.AboutPageComponent)
+      },
+      { path: '**', loadComponent: loadNotFound }
+    ]
+  },
+  {
+    path: 'privacidade',
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./pages/privacy/privacy-page.component').then((m) => m.PrivacyPageComponent)
+      },
+      { path: '**', loadComponent: loadNotFound }
+    ]
+  },
+  {
+    path: 'guias',
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./pages/guides/guides-index.component').then((m) => m.GuidesIndexComponent)
+      },
+      {
+        path: ':slug',
+        loadComponent: () =>
+          import('./pages/guide-detail/guide-detail.component').then((m) => m.GuideDetailComponent)
+      },
+      { path: '**', loadComponent: loadNotFound }
+    ]
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./room/room.component').then((m) => m.RoomComponent)
+  }
 ];

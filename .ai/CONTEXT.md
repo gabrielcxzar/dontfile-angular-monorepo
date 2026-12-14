@@ -30,7 +30,7 @@ dontfile-angular-monorepo/
 ### 2.1. Diretório `docs/`
 - **Objetivo:** Armazenar a documentação técnica, especificação funcional e arquitetural do software.
 - **Responsabilidade:** Servir como guia definitivo para o desenvolvimento, refatoração e contratos de API.
-- **Conteúdo Esperado:** [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [SPEC.md](../docs/SPEC.md), [ROADMAP.md](../docs/ROADMAP.md), [DECISIONS.md](../docs/DECISIONS.md), [PATTERNS.md](../docs/PATTERNS.md), [EXAMPLES.md](../docs/EXAMPLES.md).
+- **Conteúdo Esperado:** [ARCHITECTURE.md](../docs/ARCHITECTURE.md), [SPEC.md](../docs/SPEC.md), [SEO.md](../docs/SEO.md), [ROADMAP.md](../docs/ROADMAP.md), [DECISIONS.md](../docs/DECISIONS.md), [PATTERNS.md](../docs/PATTERNS.md), [EXAMPLES.md](../docs/EXAMPLES.md).
 - **Relacionamento:** É referenciado pelo `README.md` e consumido por desenvolvedores e IAs.
 
 ### 2.2. Diretório `.ai/`
@@ -42,18 +42,18 @@ dontfile-angular-monorepo/
 ### 2.3. Diretório `.meta/`
 - **Objetivo:** Armazenar relatórios de auditorias automatizadas e artefatos analíticos.
 - **Responsabilidade:** Manter o histórico de varreduras de código, dependências e métricas sem poluir os documentos permanentes.
-- **Conteúdo Esperado:** [AUDIT.md](../.meta/AUDIT.md), [INVENTORY.md](../.meta/INVENTORY.md), [FILE_INDEX.md](../.meta/FILE_INDEX.md), [DEPENDENCY_GRAPH.md](../.meta/DEPENDENCY_GRAPH.md), [METRICS.md](../.meta/METRICS.md), [WORKSPACE_ANALYSIS.md](../.meta/WORKSPACE_ANALYSIS.md).
+- **Conteúdo Esperado:** [AUDIT.md](../.meta/AUDIT.md), [SEO_AUDIT_REPORT.md](../.meta/SEO_AUDIT_REPORT.md), [INVENTORY.md](../.meta/INVENTORY.md), [FILE_INDEX.md](../.meta/FILE_INDEX.md), [DEPENDENCY_GRAPH.md](../.meta/DEPENDENCY_GRAPH.md), [METRICS.md](../.meta/METRICS.md), [WORKSPACE_ANALYSIS.md](../.meta/WORKSPACE_ANALYSIS.md).
 - **Relacionamento:** Gerado por processos analíticos e consultado durante refatorações.
 
 ### 2.4. Diretório `api/`
 - **Objetivo:** Código-fonte da aplicação Backend.
-- **Responsabilidade:** Fornecer os endpoints da API RESTful para upload, download, listagem e remoção de arquivos, além de servir os estáticos da SPA em produção.
-- **Conteúdo Esperado:** `server.js`, `package.json`, diretório `uploads/` (efêmero) e `public/` (build do Angular).
+- **Responsabilidade:** Fornecer os endpoints da API RESTful para upload, download, listagem e remoção de arquivos, cabeçalhos de privacidade/SEO (`X-Robots-Tag`, `robots.txt`, `sitemap.xml`, redirecionamento canônico `301`), e servir os estáticos SSG/CSR em produção.
+- **Conteúdo Esperado:** `server.js`, `seo-routes.js`, `package.json`, `test/server.test.js`, diretório `uploads/` (efêmero), `room-meta/` (efêmero) e `public/` (build do Angular).
 
 ### 2.5. Diretório `web/`
 - **Objetivo:** Código-fonte da aplicação Frontend.
-- **Responsabilidade:** Interface Single Page Application (SPA) reativa construída em Angular 19.
-- **Conteúdo Esperado:** `angular.json`, `package.json`, `proxy.conf.json`, `src/app/home/` (Landing Page) e `src/app/room/` (Sala de Arquivos).
+- **Responsabilidade:** Interface Angular 19 com pré-renderização estática (SSG) para páginas institucionais e CSR para salas dinâmicas.
+- **Conteúdo Esperado:** `angular.json`, `package.json`, `proxy.conf.json`, `prerender-routes.txt`, `scripts/` (`generate-assets.mjs`, `prepare-deploy.mjs`), `src/app/core/seo/` (`seo.config.ts`, `seo.service.ts`), `src/app/shared/` (`site-header/`, `site-footer/`, `pix-modal/`, `room-creator/`), `src/app/pages/` (`about/`, `privacy/`, `guides/`, `guide-detail/`, `not-found/`), `src/app/home/` e `src/app/room/`.
 
 ---
 

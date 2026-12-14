@@ -17,6 +17,9 @@ Este documento contém os requisitos funcionais, não funcionais e a especifica�
 - **RF-09 (Aviso de Privacidade):** O frontend deve exibir um banner de aviso de privacidade na primeira visita e armazenar o aceite no `localStorage` sob a chave `dontfile_privacy_notice_ack_v1`.
 - **RF-10 (Salas Privadas com Senha Única):** O sistema deve permitir definir uma senha única dentro de uma sala vazia (`POST /api/:room(*)/lock`), exigindo token HMAC válido (`POST /api/:room(*)/unlock` ou `Authorization: Bearer <token>`) e ticket temporário para download (`POST /api/:room(*)/download-ticket/:filename`) em salas protegidas.
 - **RF-11 (Proteção contra Path Traversal):** O backend deve validar e normalizar nomes de salas e arquivos para impedir navegação de diretório (`..`, `\`, caracteres de controle).
+- **RF-12 (SEO Técnico e Pré-renderização Institucional):** As 8 páginas públicas institucionais (`/`, `/sobre`, `/privacidade`, `/guias` e os 4 guias em `/guias/:slug`) devem ser pré-renderizadas em `pt-BR` com títulos/descrições únicos, canonical absoluto, Open Graph, Twitter Cards e dados estruturados JSON-LD válidos antes da execução de JavaScript.
+- **RF-13 (Controle de Indexação e Privacidade):** Todas as salas dinâmicas `/:room(*)` devem servir o shell CSR `room-shell.html` com `X-Robots-Tag: noindex, noarchive` e `Cache-Control: no-store`, sem expor conteúdo da home, nomes de salas ou arquivos. Todos os endpoints `/api/*` e downloads devem enviar `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet`.
+- **RF-14 (Sitemap, Robots e Redirecionamento Canônico):** O servidor deve servir `/robots.txt` (`text/plain`), `/sitemap.xml` (`application/xml`, apenas rotas institucionais), normalizar redirecionamentos `301` em salto único (Render legado, `www`, HTTP atrás de proxy, `/index.html`, caixa e trailing slash institucional) e retornar `404` com `noindex` para subcaminhos inválidos dos prefixos reservados (`/sobre/*`, `/privacidade/*`, `/guias/*`).
 
 ---
 
@@ -76,7 +79,7 @@ Este documento contém os requisitos funcionais, não funcionais e a especifica�
     ```
   - `507 Insufficient Storage` (Disco cheio na VM / erro `ENOSPC`):
     ```json
-    { "error": "Sem armazenamento disponível. Contate o suporte: dontfile@gmail.com" }
+    { "error": "Sem armazenamento disponível. Contate o suporte: contato.dontfile@gmail.com" }
     ```
 
 ---

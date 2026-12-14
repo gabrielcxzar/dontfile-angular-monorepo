@@ -8,14 +8,16 @@ Este documento registra o conhecimento técnico permanente, decisões consolidad
 
 - **Plano Gratuito Render:** A API Node.js e a aplicação frontend estão hospedadas no plano gratuito do Render sob a definição em [../render.yaml](../render.yaml).
 - **Efemeridade do Sistema de Arquivos:** O disco da VM no Render é totalmente efêmero. O reinício da instância (ocorrido a cada novo deploy ou após 15 minutos de inatividade sem requisições) deleta permanentemente todo o conteúdo da pasta [../api/uploads](../api/uploads).
-- **Domínio Canônico e Redirecionamento:** O servidor redireciona requisições do subdomínio legado `dontfile.onrender.com` para o domínio oficial `dontfile.com.br` (configurado em [../api/server.js](../api/server.js)).
+- **Domínio Canônico e Redirecionamento:** O servidor redireciona em salto único `301` requisições do subdomínio legado `dontfile.onrender.com`, de `www.dontfile.com.br`, de HTTP atrás de proxy e de variações `/index.html`/trailing slash em rotas institucionais para o domínio oficial `https://dontfile.com.br` (configurado em [../api/server.js](../api/server.js)).
 
 ---
 
-## 2. Estrutura de Armazenamento e Build
+## 2. Estrutura de Armazenamento, SSG e Build
 
-- **Pasta de Uploads:** O backend salva arquivos enviados no diretório [../api/uploads](../api/uploads). Este diretório é criado dinamicamente pelo `multer` ao receber uploads e está ignorado no `.gitignore`.
-- **Servimento Estático de Produção:** No deploy, o Angular compila para `web/dist/dontfile-web/browser`, e o script `build:deploy` copia o resultado para `api/public`. O Express serve essa pasta como raiz pública.
+- **Pasta de Uploads e Metadados Privados:** O backend salva arquivos em [../api/uploads](../api/uploads) e metadados de salas privadas (hash `scrypt`) em `api/room-meta/`. Ambos são efêmeros e ignorados no `.gitignore`.
+- **Servimento Estático SSG + CSR de Produção:** No deploy, o Angular compila com pré-renderização estática (`ssr: false`, `web/prerender-routes.txt`) para `web/dist/dontfile-web/browser`, e `web/scripts/prepare-deploy.mjs` prepara `api/public` com as 8 rotas institucionais pré-renderizadas, `room-shell.html` (CSR dedicado com `noindex` para `/:room(*)`), `404.html` estático, `robots.txt` e `sitemap.xml`.
+- **Prefixos Reservados e Isolamento de Indexação:** Os segmentos raiz `api`, `sobre`, `privacidade` e `guias` são reservados (ver [../api/seo-routes.js](../api/seo-routes.js)). Todas as salas `/:room(*)` e `/api/*` emitem cabeçalhos HTTP `X-Robots-Tag: noindex`.
+- **Compressão HTTP:** `api/server.js` utiliza o middleware `compression` apenas fora de `/api/*` para otimizar HTML/JS/CSS/SVG/XML sem comprimir streams binários de download nem respostas `no-store`.
 - **Proxy de Desenvolvimento:** Durante o desenvolvimento local com `ng serve`, as chamadas iniciadas em `http://localhost:4200/api` são redirecionadas para `http://localhost:3000` através do arquivo [../web/proxy.conf.json](../web/proxy.conf.json).
 
 ---

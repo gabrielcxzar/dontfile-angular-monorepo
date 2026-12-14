@@ -60,6 +60,10 @@ test('normalizeRoomName and normalizeFilename reject path traversal', () => {
   assert.equal(normalizeRoomName('%2e%2e/room-meta'), null);
   assert.equal(normalizeRoomName('sala\\outra'), null);
   assert.equal(normalizeRoomName(''), null);
+  assert.equal(normalizeRoomName('sobre'), null);
+  assert.equal(normalizeRoomName('Guias/teste'), null);
+  assert.equal(normalizeRoomName('privacidade'), null);
+  assert.equal(normalizeRoomName('api/qualquer'), null);
 
   assert.equal(normalizeFilename('arquivo.txt'), 'arquivo.txt');
   assert.equal(normalizeFilename('..'), null);
@@ -284,4 +288,175 @@ test('parent room delete-all preserves private sub-room', async (t) => {
   const subFiles = await subFilesRes.json();
   assert.equal(subFiles.length, 1);
   assert.equal(subFiles[0].name, 'cofre.txt');
+});
+
+test('SEO endpoints serve robots.txt and sitemap.xml with valid Content-Type and no rooms', async (t) => {
+  const srv = await startTestServer();
+  t.after(() => srv.close());
+
+  const robotsRes = await fetch(`${srv.baseUrl}/robots.txt`);
+  assert.equal(robotsRes.status, 200);
+  assert.match(robotsRes.headers.get('content-type') || '', /^text\/plain/i);
+  const robotsText = await robotsRes.text();
+  assert.match(robotsText, /Disallow:\s*\/api\//);
+  assert.match(robotsText, /Sitemap:\s*https:\/\/dontfile\.com\.br\/sitemap\.xml/);
+  assert.doesNotMatch(robotsText, /<!doctype html/i);
+
+  const sitemapRes = await fetch(`${srv.baseUrl}/sitemap.xml`);
+  assert.equal(sitemapRes.status, 200);
+  assert.match(sitemapRes.headers.get('content-type') || '', /^application\/xml/i);
+  const sitemapXml = await sitemapRes.text();
+  assert.match(sitemapXml, /<loc>https:\/\/dontfile\.com\.br\/<\/loc>/);
+  assert.match(sitemapXml, /<loc>https:\/\/dontfile\.com\.br\/sobre<\/loc>/);
+  assert.match(sitemapXml, /<loc>https:\/\/dontfile\.com\.br\/privacidade<\/loc>/);
+  assert.match(sitemapXml, /<loc>https:\/\/dontfile\.com\.br\/guias<\/loc>/);
+  assert.match(sitemapXml, /<loc>https:\/\/dontfile\.com\.br\/guias\/transferir-arquivos-sem-cadastro<\/loc>/);
+});
+
+test('rooms, nested rooms, API endpoints and downloads emit X-Robots-Tag noindex and use room-shell.html', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dontfile-seo-test-'));
+  const uploadRoot = path.join(tempRoot, 'uploads');
+  const metaRoot = path.join(tempRoot, 'room-meta');
+  const publicDir = path.join(tempRoot, 'public');
+  fs.mkdirSync(path.join(publicDir, 'sobre'), { recursive: true });
+  fs.writeFileSync(path.join(publicDir, 'index.html'), '<!doctype html><html lang="pt-BR"><body>HOME_PRERENDERED</body></html>');
+  fs.writeFileSync(path.join(publicDir, 'sobre', 'index.html'), '<!doctype html><html lang="pt-BR"><body>SOBRE_PRERENDERED</body></html>');
+  fs.writeFileSync(path.join(publicDir, 'room-shell.html'), '<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, noarchive"></head><body>ROOM_CSR_SHELL</body></html>');
+  fs.writeFileSync(path.join(publicDir, '404.html'), '<!doctype html><html lang="pt-BR"><body>NOT_FOUND_404</body></html>');
+
+  const app = createApp({ uploadRoot, metaRoot, publicDir, authSecret: 'seo-test-secret' });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  // Home e institucional não têm noindex e entregam HTML pré-renderizado
+  const homeRes = await fetch(`${baseUrl}/`);
+  assert.equal(homeRes.status, 200);
+  assert.equal(homeRes.headers.get('x-robots-tag'), null);
+  assert.match(await homeRes.text(), /HOME_PRERENDERED/);
+
+  const sobreRes = await fetch(`${baseUrl}/sobre`, { redirect: 'manual' });
+  assert.equal(sobreRes.status, 200);
+  assert.equal(sobreRes.headers.get('x-robots-tag'), null);
+  assert.match(await sobreRes.text(), /SOBRE_PRERENDERED/);
+
+  // Salas simples, aninhadas e com ponto válido usam room-shell.html + X-Robots-Tag: noindex
+  for (const roomPath of ['/minha-sala', '/equipe/cliente-2026', '/projeto.final']) {
+    const roomRes = await fetch(`${baseUrl}${roomPath}`, { redirect: 'manual' });
+    assert.equal(roomRes.status, 200);
+    assert.match(roomRes.headers.get('x-robots-tag') || '', /noindex/i);
+    const body = await roomRes.text();
+    assert.match(body, /ROOM_CSR_SHELL/);
+    assert.doesNotMatch(body, /HOME_PRERENDERED/);
+  }
+
+  // API e download enviam X-Robots-Tag: noindex, nofollow
+  await uploadSampleFile(baseUrl, 'sala-privacidade', 'doc.txt', 'hello');
+  const filesRes = await fetch(`${baseUrl}/api/sala-privacidade/files`);
+  assert.match(filesRes.headers.get('x-robots-tag') || '', /noindex.*nofollow/i);
+
+  const dlRes = await fetch(`${baseUrl}/api/sala-privacidade/download/doc.txt`);
+  assert.equal(dlRes.status, 200);
+  assert.match(dlRes.headers.get('x-robots-tag') || '', /noindex.*nofollow/i);
+
+  // Subpaths inválidos de prefixos reservados, shells internos e extensões estáticas ausentes retornam 404 noindex
+  for (const invalidPath of ['/guias/nao-existe', '/sobre/extra', '/privacidade/foo', '/room-shell.html', '/wp-login.php', '/missing.js']) {
+    const res404 = await fetch(`${baseUrl}${invalidPath}`, { redirect: 'manual' });
+    assert.equal(res404.status, 404, `Esperado 404 para ${invalidPath}`);
+    assert.match(res404.headers.get('x-robots-tag') || '', /noindex/i);
+  }
+});
+
+test('canonical 301 redirects happen in a single hop for legacy render host, www, http proxy and institutional trailing slashes', async (t) => {
+  const srv = await startTestServer();
+  t.after(() => srv.close());
+
+  function requestWithHeaders(rawPath, headers) {
+    const url = new URL(srv.baseUrl);
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        { hostname: url.hostname, port: url.port, path: rawPath, method: 'GET', headers },
+        (res) => {
+          res.resume();
+          resolve({ status: res.statusCode, location: res.headers.location });
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+  const fromRender = await requestWithHeaders('/Sobre/?utm=1', {
+    Host: 'dontfile.onrender.com',
+    'X-Forwarded-Proto': 'http'
+  });
+  assert.equal(fromRender.status, 301);
+  assert.equal(fromRender.location, 'https://dontfile.com.br/sobre?utm=1');
+
+  const fromWww = await requestWithHeaders('/guias/', {
+    Host: 'www.dontfile.com.br',
+    'X-Forwarded-Proto': 'https'
+  });
+  assert.equal(fromWww.status, 301);
+  assert.equal(fromWww.location, 'https://dontfile.com.br/guias');
+
+  const fromHttp = await requestWithHeaders('/', {
+    Host: 'dontfile.com.br',
+    'X-Forwarded-Proto': 'http'
+  });
+  assert.equal(fromHttp.status, 301);
+  assert.equal(fromHttp.location, 'https://dontfile.com.br/');
+
+  const trailingSlashLocal = await requestWithHeaders('/privacidade/', {
+    Host: '127.0.0.1'
+  });
+  assert.equal(trailingSlashLocal.status, 301);
+  assert.equal(trailingSlashLocal.location, '/privacidade');
+
+  const indexHtmlRedirect = await requestWithHeaders('/index.html', {
+    Host: '127.0.0.1'
+  });
+  assert.equal(indexHtmlRedirect.status, 301);
+  assert.equal(indexHtmlRedirect.location, '/');
+
+  const sobreIndexRedirect = await requestWithHeaders('/sobre/index.html', {
+    Host: '127.0.0.1'
+  });
+  assert.equal(sobreIndexRedirect.status, 301);
+  assert.equal(sobreIndexRedirect.location, '/sobre');
+});
+
+test('compression skips all /api/* routes regardless of case including large downloads', async (t) => {
+  const srv = await startTestServer();
+  t.after(() => srv.close());
+
+  const bigText = 'conteudo repetitivo para testar compressao '.repeat(120);
+  await uploadSampleFile(srv.baseUrl, 'sala-gzip', 'grande.txt', bigText);
+
+  const dlRes = await fetch(`${srv.baseUrl}/API/sala-gzip/Download/grande.txt`, {
+    headers: { 'Accept-Encoding': 'gzip, deflate' }
+  });
+  assert.equal(dlRes.status, 200);
+  assert.equal(dlRes.headers.get('content-encoding'), null);
+  assert.match(dlRes.headers.get('x-robots-tag') || '', /noindex.*nofollow/i);
+  assert.equal(await dlRes.text(), bigText);
+});
+
+test('API rejects reserved institutional prefixes as room names and emits CSP header', async (t) => {
+  const srv = await startTestServer();
+  t.after(() => srv.close());
+
+  for (const reserved of ['sobre', 'privacidade', 'guias', 'guias/qualquer', 'api']) {
+    const res = await fetch(`${srv.baseUrl}/api/${reserved}/access`);
+    assert.equal(res.status, 400, `Esperado 400 para sala reservada ${reserved}`);
+  }
+
+  const homeRes = await fetch(`${srv.baseUrl}/`);
+  const csp = homeRes.headers.get('content-security-policy') || '';
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
 });

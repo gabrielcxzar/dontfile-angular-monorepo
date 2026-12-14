@@ -1,0 +1,8 @@
+/
+/sobre
+/privacidade
+/guias
+/guias/transferir-arquivos-sem-cadastro
+/guias/transferir-arquivos-pc-para-celular
+/guias/enviar-pdf-por-link
+/guias/alternativa-ao-wetransfer
